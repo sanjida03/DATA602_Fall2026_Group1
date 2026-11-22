@@ -1,3 +1,4 @@
+
 # Research Methodology
 
 ## Research Design
@@ -7,251 +8,254 @@
 **Which cosmetic foundation characteristics are associated with retailer-reported bestseller status at Ulta and Sephora?**
 
 This study uses an exploratory and observational approach to examine how cosmetic foundation characteristics relate to products appearing on retailer bestseller lists.
-The findings aim to provide cosmetic brands and retailers with insights for product development, and marketing decisions.
+
+The findings aim to provide cosmetic brands and retailers with insights for product development and marketing decisions.
 
 ### Research Population
 
 The research population consists of cosmetic foundation products listed within Ulta Beauty's or Sephora's foundation product category.
+
 Product eligibility is determined by each retailer's product classification. Products listed exclusively under other product categories are excluded.
+
 Products available at both retailers may be recorded as separate retailer-specific observations, provided they meet the eligibility criteria of each source.
-Products with missing or uncertain attribute information are retained for further verification and data-quality assessment rather than automatically excluded.
+
+Products with missing or uncertain information are retained for verification rather than automatically excluded.
 
 **Population Limitations**
 
-Ulta Beauty and Sephora may apply different classification criteria when assigning products to their foundation category. 
-because the study draws from selected foundation products listed by these two retailers, the findings may not be generalizable to the entire cosmetic foundation market.
+Ulta Beauty and Sephora may apply different criteria when classifying foundation products. Because the study focuses on selected products from these retailers, the findings may not represent the entire cosmetic foundation market.
 
 ### Sampling Methodology
 
 #### Sampling Design
 
-The study employs a structured random sampling approach to select foundation products from a compiled product list.
-The target analytical sample consists of 100 product–retailer observations, evenly distributed between Ulta Beauty and Sephora, with 50 observations from each retailer.
+The study uses retailer-balanced, outcome-stratified random sampling from a collected inventory of foundation products.
+
+The analytical sample consists of 100 product–retailer observations, evenly distributed between Ulta Beauty and Sephora.
 
 For each retailer, the sample includes:
 
 - 25 products appearing on the retailer's captured bestseller list.
 - 25 products not appearing on the captured bestseller list.
 
-This balanced allocation facilitates a comparative analysis between bestseller-listed and non-bestseller-listed products.
-However, it does not reflect the actual proportion of bestseller-listed products within either retailer's foundation category.
+This balanced allocation supports comparisons between listed and unlisted products but does not represent their actual proportions within either retailer's foundation category.
 
 #### Candidate Data Collection
 
-The existing SQLite database, `foundation.db`, serves as the initial candidate inventory.
-Previously collected pilot products are retained, while additional product data are gathered through the established Ulta Beauty and Sephora web-scraping pipeline.
-The initial collection target is approximately 100 eligible product–retailer pairs per retailer, resulting in a combined candidate inventory of approximately 200 pairs.
+The SQLite database, `foundation.db`, serves as the collected candidate inventory.
 
-Candidate products are identified from accessible listings within each retailer's foundation category.
-The candidate pool may be expanded as needed to ensure sufficient representation across bestseller and non-bestseller groups.
-All eligible products, including previously collected pilot products, are considered for random selection.
+Previously collected pilot products and newly collected products are considered for random selection when they meet the eligibility requirements.
 
-Pilot products are not automatically included in the final analytical sample.
+The collection target was approximately 100 eligible product–retailer pairs per retailer, with additional collection conducted as needed to ensure sufficient candidates.
+
+Pilot products are not automatically included in the analytical sample.
 
 #### Sampling Procedure
 
-Following data collection and preliminary validation, the `products` and `product_observations` tables are joined using `product_id` to establish the eligible product–retailer records.
-Where multiple observations exist for the same product and retailer, one verified observation is retained according to the selection criteria established in Section 1.5.
+Following data collection and preliminary validation, the `products` and `product_observations` tables are joined using `product_id`.
 
-Eligible records are stratified by two variables:
+Where multiple observations exist for the same product and retailer, the most recent recorded observation is retained based on `collection_date`. The highest `observation_id` resolves ties.
+
+Eligible records are grouped by:
 
 - Retailer source (`source`)
 - Bestseller listing membership (`bestseller_list`)
 
-Using Pandas `groupby()` records are organized into four sampling groups:
+Using Pandas `groupby()` and `sample()`, 25 product–retailer pairs are randomly selected from each group with a fixed seed of `6022026`.
 
-1. Ulta — Listed (`1`)
-2. Ulta — Unlisted (`0`)
-3. Sephora — Listed (`1`)
-4. Sephora — Unlisted (`0`)
+The candidate inventory is sorted by stable identifiers before selection to support reproducibility.
 
-A random sample of 25 product–retailer pairs is selected from each group using Pandas `sample()` with a fixed random seed of `6022026`.
-Before random selection, the candidate inventory is sorted by stable product identifiers to support reproducibility.
-Random selection is performed only when each group contains at least 25 eligible candidates.
-If a group falls below this threshold, additional data collection is conducted where feasible. Any remaining shortfall is documented and reported.
+Random selection requires at least 25 eligible candidates in each group.
 
 #### Sample Storage and Verification
 
-The selected records are exported to a separate SQLite database, `sampling.db`, for final verification and analysis.
-The original `foundation.db` is preserved as the complete candidate dataset, including both selected and non-selected products.
-The selected sample undergoes verification and data cleaning before Exploratory Data Analysis (EDA).
+Selected records are stored in `sampling.db` for complete verification, cleaning, and Exploratory Data Analysis (EDA).
 
-To ensure reproducibility, the sampling procedure, random seed, source dataset version, selected product identifiers, and any exclusions are documented.
-If a selected product fails verification, the reason for exclusion is recorded, and a replacement is drawn from 
-the remaining eligible candidates according to the original randomized order.
+The collected inventory remains in `foundation.db`, including selected, unselected, and historical observations.
+
+The sampling procedure, random seed, source dataset version, and selected record identifiers are documented for reproducibility.
+
+If a selected record fails verification, the reason is documented. Any necessary replacement follows the approved sampling procedure and preserves the required group distribution.
 
 #### Sampling Limitations
 
-The sampling design intentionally balances retailer representation and bestseller listing membership.
-As a result, the sample proportions do not reflect the actual distribution of bestseller-listed products within either retailer.
-Additionally, random selection is restricted to the collected candidate inventory, which may not capture the full range of foundation products available through Ulta Beauty and Sephora.
-Consequently, findings are interpreted as exploratory associations within the selected sample rather than estimates representative of the broader cosmetic foundation market.
+Random selection is limited to the collected candidate inventory, which may not represent every foundation available at Ulta and Sephora.
+
+The balanced sampling design also does not reflect the actual distribution of bestseller-listed products.
+
+Findings are therefore interpreted as exploratory associations within the selected sample rather than estimates of the broader cosmetics market.
 
 ### Bestseller Status Definition
 
 #### Definition
 
-The variable `bestseller_list` serves as the operational measure of bestseller status, indicating whether a foundation product appears on the captured bestseller listing of its correlated retailer.
-Because Ulta Beauty and Sephora maintain separate bestseller listings, classification is determined independently using the product's corresponding retailer source.
+The variable `bestseller_list` indicates whether a foundation appears on the captured bestseller listing of its corresponding retailer.
+
+Ulta and Sephora maintain separate bestseller listings, so classification is determined independently for each retailer.
 
 #### Bestseller Classification Process
 
-Bestseller classification is performed through two retailer-specific Python scripts:
+Bestseller classification is performed using two retailer-specific scripts:
 
 **Ulta — `ulta_bestsellers.py`**
 
-Retrieves foundation products ranked by bestseller status and identifies listing membership by matching product brand and name against the captured retailer listing.
+Retrieves Ulta's bestseller-sorted foundation listing and checks product membership using brand and product name.
 
 **Sephora — `sephora_bestsellers.py`**
 
-Uses a previously captured bestseller listing containing 45 foundation products, collected on October 22, 2026. Product identifiers are used to determine listing membership.
-During data collection, each retailer's product scraper invokes its corresponding bestseller classification function.
-The resulting classification is automatically recorded in the `bestseller_list` column of the `product_observations` table, alongside the retailer source and collection date.
+Uses a previously captured listing of 45 foundation products collected on October 22, 2026. Product identifiers are used to determine listing membership.
+
+The resulting classification is stored in `bestseller_list` with the corresponding retailer observation.
 
 #### Reason for This Approach
 
-Retailer specific bestseller status were selected as an indicator of product popularity because they identify products recognized by retailers 
-as top performing within their respective categories.
-These listings provide an observable basis for examining product characteristics associated with bestseller status.
-They can also be refreshed through additional data collection when necessary.
-Separate classification scripts were implemented to accommodate retailer-specific data retrieval methods while maintaining consistent classification procedures.
-The two implementations differ in their data retrieval approaches: Sephora uses a fixed, previously captured reference listing,
- while Ulta retrieves its bestseller-sorted product listing at the time of classification.
+Retailer bestseller listings provide an observable measure of product popularity without relying on unverified sales figures.
+
+Separate classification methods accommodate differences between retailer websites while maintaining a consistent measure of captured listing membership.
 
 #### Variable Interpretation
 
 | Value | Meaning |
 |---|---|
-| `1` | Product appears in the captured bestseller listing of its source retailer |
-| `0` | Product does not appear in the captured bestseller listing of its source retailer |
-| `NULL` | Bestseller listing membership could not be determined |
+| `1` | Product found on its retailer's captured bestseller listing |
+| `0` | Product not found on its retailer's captured bestseller listing |
+| `NULL` | Listing membership could not be determined |
+
+Products are described as listed or unlisted within their respective captured bestseller listings.
 
 #### Assumptions and Limitations
 
-- Bestseller status represents captured listing membership rather than independently verified sales volume.
-- A value of `0` indicates absence from the collected listing and does not establish that a product is commercially unsuccessful.
-- Captured bestseller listings may not represent the complete set of bestselling products offered by a retailer.
+- Bestseller status measures captured listing membership rather than actual sales volume.
+- A value of `0` does not confirm that a product is commercially unsuccessful.
+- Captured listings may not include every bestselling foundation.
 - Bestseller rankings and product availability may change over time.
-- Ulta and Sephora use different listing sources and classification procedures, which may affect cross-retailer comparability.
-- Observed relationships between foundation characteristics and bestseller listing membership are interpreted as associations, not evidence of causation.
+- Differences in retailer classification methods may affect comparisons.
 
-Throughout the analysis, products are consistently classified as `listed` or `unlisted` within their respective captured retailer bestseller listings.
-The dataset supports exploratory comparisons of foundation characteristics and customer feedback across these listing categories.
-Available listing dates and coverage information are documented to establish the reference period and scope of classification.
+These limitations are considered when interpreting relationships involving bestseller status.
 
 ### Unit of Analysis
 
-The primary unit of analysis is a **product–retailer pair**, representing one cosmetic foundation product observed within either Ulta Beauty or Sephora.
+The primary unit of analysis is a **product–retailer pair**, representing one foundation observed at Ulta or Sephora.
 
-The database contains two relational tables:
+The collected inventory contains two relational tables:
 
-- `products`: Stores unique foundation products and their recorded characteristics.
-- `product_observations`: Stores retailer-specific measurements, including price, review count, average customer rating, bestseller listing membership, source URL, and collection date.
+- `products`: Stores unique foundation products and their characteristics.
+- `product_observations`: Stores retailer-specific information, including price, customer feedback, bestseller status, and collection date.
 
-A foundation available at both retailers may contribute one analytical record per retailer, as its pricing, customer feedback metrics, and bestseller listing membership may differ between sources.
+A foundation sold at both retailers may contribute one analytical record per retailer because its observations may differ between sources.
 
 #### Repeated Observations
 
-The collection system permits multiple observations of the same foundation at the same retailer over time.
-To prevent repeatedly collected products from receiving disproportionate representation in the primary analytical sample, one verified observation is retained per product–retailer pair.
-When multiple observations exist, the most recent verified observation is selected based on `collection_date`.
-If multiple verified observations share the same timestamp, the observation with the highest `observation_id` is retained.
-All observations are verified before this selection rule is applied. Earlier observations remain preserved in `foundation.db` for traceability and potential sensitivity analysis.
+The collection system permits multiple observations of the same product at the same retailer over time.
+
+Before sampling, the most recent recorded observation is retained for each product–retailer pair. Earlier observations remain preserved in `foundation.db`.
+
+This prevents repeatedly collected products from receiving additional representation during random sampling.
 
 #### Final Analytical Sample
 
-The target sample consists of 100 product–retailer pairs, evenly distributed across four sampling groups:
+The selected dataset contains 100 product–retailer pairs:
 
-- 25 Ulta listed foundations.
-- 25 Ulta unlisted foundations.
-- 25 Sephora listed foundations.
-- 25 Sephora unlisted foundations.
+| Retailer | Listed | Unlisted | Total |
+|---|---:|---:|---:|
+| Ulta | 25 | 25 | 50 |
+| Sephora | 25 | 25 | 50 |
+| **Total** | **50** | **50** | **100** |
 
-Each selected product–retailer pair contributes one record to the primary exploratory data analysis (EDA).
-The analytical dataset is constructed by joining product-level characteristics with the selected retailer-specific observations using `product_id`.
+Each selected pair contributes one record to `sampling.db`, combining product characteristics with its retailer-specific observation.
 
 #### Analytical Focus
 
-The analysis examines differences in product characteristics between bestseller-listed and non-bestseller-listed foundations.
-Primary comparison variables include price, review count, and average customer rating. Additional foundation characteristics are examined to identify potential patterns and associations with bestseller listing membership.
-Comparisons are conducted across the two retailer sources to explore whether observed patterns are consistent between Ulta and Sephora.
+The analysis examines relationships between foundation characteristics and captured bestseller listing membership.
 
-**Any statistically significant differences are interpreted as associations within the selected sample rather than evidence of causation.**
+Comparisons include price, shade count, finish, coverage, customer review count, average rating, and other recorded characteristics.
+
+Retailer differences are also examined to determine whether similar patterns occur across both sources.
+
+**Observed relationships are interpreted as associations rather than evidence of causation.**
 
 ### Data Verification Rules
 
 #### Verification Approach
 
-The project follows a two-stage data collection and verification process to assess dataset accuracy, consistency, and reliability.
+The project follows a three-stage process to collect, validate, and verify cosmetic foundation data based on information reported by Ulta and Sephora.
 
 #### Stage 1 — Automated Data Collection
 
-Ulta and Sephora web-scraping pipelines extract foundation characteristics and retailer-specific measurements, which are stored in `foundation.db`.
-Multiple extraction methods are used to accommodate differences in retailer webpage structures and product formatting, supporting more complete data capture across both sources.
+Ulta and Sephora web-scraping pipelines collect foundation characteristics and retailer-specific information, which are stored in `foundation.db`.
 
-#### Stage 2 — Manual Verification and Data Quality Assessment
+Multiple extraction methods accommodate differences in retailer websites. Information that cannot be collected is retained as missing rather than replaced with assumptions.
 
-After random selection, all variables included in the primary Exploratory Data Analysis (EDA) undergo 100% manual verification against available retailer evidence and collection records.
+#### Stage 2 — Preliminary Validation and Random Sampling
 
-The following variables require complete verification across the selected analytical sample:
+Before random sampling, the collected inventory undergoes preliminary quality checks to identify issues that could affect sampling accuracy.
 
-| Variable | Description |
-|---|---|
-| `bestseller_list` | Captured retailer bestseller listing membership |
-| `price_usd` | Foundation price |
-| `review_count` | Number of customer reviews |
-| `avg_rating` | Average customer rating |
-| `shade_count` | Number of available shades |
+These checks include:
 
-Product identifiers, retailer source, source URL, and collection dates are also validated for every selected observation.
+- **Product eligibility:** Confirm products meet retailer foundation-category requirements.
+- **Product identity:** Review brands, product names, and identifiers.
+- **Duplicate records:** Identify incorrect duplicates and distinguish legitimate repeated observations.
+- **Bestseller classification:** Review captured listings and potential classification errors.
+- **Data validity:** Check for invalid values and inconsistent records.
 
-#### Secondary Characteristic Audit
+Following preliminary validation, the approved sampling procedure selects 100 product–retailer observations for `sampling.db`.
 
-Additional recorded characteristics not included in the primary EDA undergo a random 20% verification audit.
+#### Stage 3 — Complete Verification and Data Quality Assessment
 
-These characteristics include:
+All 100 selected observations and their recorded variables undergo verification against available retailer information and collection records.
 
-- `size_oz`
-- `packaging_material`
-- `undertone_count`
-- `wear_claim_hours`
-- `finish_type` 
-- `coverage_level`
-- `spf_present`
-- `skincare_benefits`
-- `non_comedogenic`
+The selected dataset is reviewed for missing information, incorrect values, inconsistent characteristics, and extraction errors.
 
-The audit uses a reproducible random selection procedure, with five observations selected from each retailer–bestseller membership group.
-This produces 20 audited observations from the planned 100-record analytical sample.
-Additional investigation is conducted whenever suspicious or potentially invalid values are identified outside the random audit.
-If a secondary characteristic is subsequently incorporated into the EDA, it must undergo complete verification across all applicable analytical observations.
+Verified product-characteristic corrections are applied in `sampling.db` using `product_id`. Corrections are applied consistently to records sharing the same product ID, while retailer-specific observations remain separate.
+
+Verification does not require every characteristic to be reported by the retailer.
 
 #### Missing and Incorrect Values
 
-Missing values are investigated to determine whether they reflect information not reported by the retailer, extraction failures, or information that cannot be independently verified.
-Values missed during automated extraction are corrected when reliable supporting evidence is available. Incorrect nonmissing values are also corrected following verification.
-The absence of a reported product claim is not automatically interpreted as confirmation that the characteristic is absent.
-Values that cannot be verified remain missing or are flagged as uncertain rather than replaced with unsupported assumptions.
+Missing values are reviewed to determine whether information was unavailable, missed during collection, or incorrectly extracted.
+
+Values are corrected when reliable supporting evidence is available. Information that cannot be verified is documented rather than replaced with unsupported assumptions.
+
+For `spf_present`, `non_comedogenic`, and `skincare_benefits`, the dataset uses the following definitions:
+
+| Value | Meaning |
+|---|---|
+| `1` | Characteristic or claim reported by the retailer |
+| `0` | Characteristic or claim not reported or identified in the reviewed retailer information |
+| `NULL` | Information has not been reliably determined |
+
+After verification, unreported product claims receive `0` for analysis. This coding reflects retailer reporting rather than independently verified product properties.
+
+**A value of 0 does not necessarily mean the product lacks the characteristic.** The dataset does not distinguish between an omitted claim and an explicit statement that a characteristic is absent.
+
+Other missing numerical or categorical values are handled according to their variable definitions. They are not automatically replaced with `0`.
+
+Before final EDA, unresolved missing values are addressed using documented treatments, such as an appropriate category or exclusion from an analysis. The final analytical output will contain no unresolved `NULL` values in the variables used for that analysis.
 
 #### Correction Documentation
 
-All manual corrections are recorded in a verification log containing:
+Manual corrections are documented with the following information:
 
 - Product and observation identifiers
 - Variable examined
-- Original value
-- Corrected value
-- Verification source
-- Verification date
+- Original and corrected values
+- Verification source and date
 - Reason for correction
 
-Verified values, unresolved discrepancies, and missing information are documented to maintain data traceability.
+Verification results, including unchanged values and unresolved issues, are also documented to maintain data traceability.
+
+#### Final Dataset Validation
+
+After verification, `sampling.db` undergoes a final quality assessment using `db_analyzer.py`.
+
+The assessment confirms record integrity, required sampling distribution, variable consistency, missing-value treatment, and documented verification results.
+
+A validated version of the dataset is then preserved for reproducible EDA.
 
 #### Verification Limitations
 
-Product prices, customer review counts, average ratings, and retailer bestseller listings may change over time.
-When historical values cannot be independently recovered, the team documents the available verification evidence and
- any differences between the original collection and subsequent verification rather than assuming that current retailer information represents historical values.
+Product prices, customer reviews, ratings, and bestseller listings may change between collection and verification.
 
-**Although this verification process strengthens the quality and reliability of the curated dataset, it does not guarantee the elimination of all extraction,
- classification, or measurement errors.**
+When historical values cannot be recovered, differences are documented rather than assuming current retailer information represents historical values.
+
+Verification improves dataset reliability but does not guarantee the elimination of all extraction, classification, or measurement errors.

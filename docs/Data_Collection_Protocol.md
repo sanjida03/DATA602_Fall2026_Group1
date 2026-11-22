@@ -1,273 +1,177 @@
-# Data Collection Protocol
+# Data Dictionary: Cosmetic Foundation Dataset
 
-## Product Eligibility & Collection Requirements
+## Database Overview
 
-### Eligible Products
+The project contains two SQLite databases used for data collection, verification, and analysis.
 
-A product qualifies for collection when it meets the following requirements:
+### Database Structure
 
-- Listed in the foundation category on Ulta Beauty or Sephora.
-- Has an accessible retailer product page.
-- Can be identified by its brand and product name.
+| Database | Table | Description |
+|---|---|---|
+| `foundation.db` | `products` | Stores collected foundation identities and product characteristics |
+| `foundation.db` | `product_observations` | Stores retailer-specific information and customer feedback |
+| `foundation.db` | `correction_log` | Records documented corrections to collected data |
+| `sampling.db` | `selected_observations` | Stores the 100 selected product–retailer observations for verification and EDA |
+| `sampling.db` | `correction_log` | Records verified corrections when changes are made |
 
-Products listed exclusively outside the retailer's foundation category are excluded.
+The collected inventory is retained in `foundation.db`. Selected records are stored separately in `sampling.db` for verification, cleaning, and analysis.
 
-**Note:** Products are not excluded simply because some characteristics are missing.
+### Table Relationship
 
-### Collection Requirements
+The original collected inventory uses two connected tables.
 
-| Requirement | Description |
-|---|---|
-| Retailer | Ulta Beauty or Sephora |
-| Product URL | Direct link to the retailer's product page |
-| Product identity | Brand and product name |
-| Collection date | Date and time the information was collected |
-| Bestseller status | Automatically determined by the retailer-specific script |
-| Product characteristics | Information extracted from the retailer's product page |
-| Customer feedback | Available review count and average rating |
+```text
+products                         product_observations
+┌────────────────────┐           ┌─────────────────────────┐
+│ product_id (PK)    │──────────<│ product_id (FK)         │
+│ product_name       │           │ observation_id (PK)     │
+│ brand              │           │ source                  │
+│ ...                │           │ ...                     │
+└────────────────────┘           └─────────────────────────┘
 
-Missing or unavailable information is retained for later verification.
-
-### Collection Rules
-
-1. Collect products from each retailer's foundation category.
-2. Use the product's direct retailer URL in `foundation_app.py`.
-3. Review the extracted information before saving.
-4. Check for existing products and observations to avoid unnecessary duplicates.
-5. Preserve the original retailer source and collection date.
-
-**Detailed field definitions:** [Data Dictionary](Data_Dictionary.md)
-
-**Research eligibility rules:** [Research Methodology](Research_Methodology.md)
-
-## Running the Data Collection Application
-
-### Step 1: Open the Project
-
-Open the project folder in VS Code and launch the PowerShell terminal.
-
-### Step 2: Start the Application
-
-```powershell
-python foundation_app.py
+           One product → Multiple retailer observations
 ```
 
-### Step 3: Select a Menu Option
-
-The application provides options to:
-
-| Action | Purpose |
+| Key | Meaning |
 |---|---|
-| Add product by URL | Collect and save foundation information |
-| View products | Review saved foundation characteristics |
-| View observations | Review retailer-specific information |
-| View conflicts | Identify differences in collected product information |
-| Exit | Close the application |
+| PK (Primary Key) | Unique identifier for each record |
+| FK (Foreign Key) | Connects a record to another table |
 
-### Step 4: Collect a Foundation
+The `selected_observations` table combines product characteristics and retailer observations into one table. Each row represents one selected product–retailer pair.
 
-1. Open an eligible foundation product page on Ulta or Sephora.
-2. Copy the product's direct URL.
-3. Select **Add product and observation by URL**.
-4. Paste the URL when prompted.
-5. Review the extracted product information.
-6. Complete or correct fields when prompted.
-7. Save the record.
+The sampled table retains `product_id` and `observation_id` for identification, but does not currently enforce primary-key constraints.
 
-The application stores the product information and its retailer observation in `foundation.db`.
+### Data Types
 
-### Step 5: Review Saved Data
-
-Use the application's viewing options to check that:
-
-- The product name and brand are correct.
-- The retailer source matches the product URL.
-- The observation contains the collection date.
-- Price, review count, rating, and bestseller status are recorded when available.
-- Missing information has not been replaced with guesses.
-
-### Duplicate Handling
-
-The application checks for previously recorded products and observations.
-If a product already exists, review its information before adding another retailer observation.
-Repeated observations may be retained when collecting updated information from the same retailer.
-
-**Important:** Do not delete earlier observations simply because newer information has been collected. The approved research method preserves historical records.
-
-### Collection Errors
-
-If a product cannot be collected:
-
-1. Confirm the URL is correct and accessible.
-2. Check whether the product belongs to the retailer's foundation category.
-3. Record any missing or incorrectly extracted information.
-4. Retry collection when appropriate.
-5. Report unresolved problems for review.
-
-Do not invent values to complete a record.
-
-## 3. Bestseller Classification & Duplicate Checks
-
-### Bestseller Classification
-
-Bestseller status is automatically assigned during data collection using the corresponding retailer's classification script.
-
-| Retailer | Script | Classification Method |
+| Type | Meaning | Example |
 |---|---|---|
-| Ulta | `ulta_bestsellers.py` | Checks the product against Ulta's bestseller-sorted foundation listing |
-| Sephora | `sephora_bestsellers.py` | Checks the product against a previously captured Sephora bestseller list |
+| `TEXT` | Text | `Estée Lauder` |
+| `INTEGER` | Whole number | `57` |
+| `REAL` | Number that may contain decimals | `52.00` |
+| `NULL` | Missing or undetermined value | `NULL` |
 
-### Bestseller Values
+## Product Characteristics
+
+Product characteristics are stored in `products` within `foundation.db` and included in `selected_observations` within `sampling.db`.
+
+| Field Name | Data Type | Description | Allowed Values | Example |
+|---|---|---|---|---|
+| `product_id` | INTEGER | Unique product identifier | Required | `1` |
+| `product_name` | TEXT | Foundation product name | Required | `Double Wear Foundation` |
+| `brand` | TEXT | Foundation brand | Required | `Estée Lauder` |
+| `size_oz` | REAL | Product size in ounces | Greater than 0, NULL | `1.0` |
+| `packaging_material` | TEXT | Container material | glass, plastic, NULL | `glass` |
+| `shade_count` | INTEGER | Number of available shades | Greater than 0, NULL | `57` |
+| `undertone_count` | INTEGER | Number of undertone categories | 0–3, NULL | `3` |
+| `finish_type` | TEXT | Advertised foundation finish | matte, natural, satin, radiant, dewy, NULL | `matte` |
+| `coverage_level` | TEXT | Advertised foundation coverage | light, light_to_medium, medium, medium_to_full, full, NULL | `medium_to_full` |
+| `non_comedogenic` | INTEGER | Retailer-reported non-comedogenic claim | 1, 0, NULL | `1` |
+| `skincare_benefits` | INTEGER | Retailer-reported skincare benefit claim | 1, 0, NULL | `1` |
+| `spf_present` | INTEGER | Retailer-reported SPF claim | 1, 0, NULL | `0` |
+| `wear_claim_hours` | INTEGER | Advertised wear duration in hours | Greater than 0, NULL | `36` |
+
+### Product Claim Values
+
+Applies to `spf_present`, `non_comedogenic`, and `skincare_benefits`.
 
 | Value | Meaning |
 |---|---|
-| `1` | Product found on its retailer's captured bestseller list |
-| `0` | Product not found on its retailer's captured bestseller list |
-| `NULL` | Listing status could not be determined |
+| `1` | Characteristic or claim reported by the retailer |
+| `0` | Characteristic or claim not reported or identified in the reviewed retailer information |
+| `NULL` | Information has not been reliably determined |
 
-**Important:** A value of `0` means the product was not found in the captured listing, not that it is a confirmed non-bestseller.
+After verification, unreported claims are coded as `0` for analysis.
 
-### Classification Checks
+**Important:** A value of `0` does not necessarily mean the product lacks the characteristic. It reflects information reported or unreported by the retailer, rather than independently verified product properties.
 
-- Confirm the retailer source matches the product URL.
-- Review the automatically assigned bestseller status.
-- Flag incorrect or uncertain classifications for verification.
-- Do not assign bestseller status using the other retailer's listing.
+The binary coding does not distinguish between an omitted claim and an explicit statement that the characteristic is absent.
 
-**Listing reference:** Sephora's current classification script uses a snapshot captured on October 22, 2026. Ulta retrieves its bestseller-sorted listing during classification. Record additional listing dates and coverage details when available.
+## Retailer Observations
 
-### Duplicate Checks
+Retailer-specific information is stored in `product_observations` within `foundation.db` and included in `selected_observations` within `sampling.db`.
 
-The application checks for existing products before saving new information.
+| Field Name | Data Type | Description | Allowed Values | Example |
+|---|---|---|---|---|
+| `observation_id` | INTEGER | Unique retailer observation identifier | Required | `1` |
+| `product_id` | INTEGER | Identifies the associated foundation | Required | `1` |
+| `source` | TEXT | Retailer where information was collected | ulta, sephora | `ulta` |
+| `source_url` | TEXT | Retailer product webpage | Required | `https://www.ulta.com/...` |
+| `collection_date` | TEXT | Date and time information was collected | Required, timestamp | `2026-10-22 14:30:00` |
+| `price_usd` | REAL | Product price in US dollars | 0 or greater, NULL | `52.00` |
+| `bestseller_list` | INTEGER | Captured retailer bestseller listing membership | 1, 0, NULL | `1` |
+| `review_count` | INTEGER | Number of customer reviews | 0 or greater, NULL | `10219` |
+| `avg_rating` | REAL | Average customer rating | 0–5, NULL | `4.5` |
 
-| Situation | Action |
+Only Ulta and Sephora observations are eligible for the analytical sample. The original database may retain additional source categories permitted by its collection schema.
+
+### Bestseller Listing Values
+
+| Value | Meaning |
 |---|---|
-| New foundation product | Save the product and its retailer observation |
-| Existing product, new retailer | Add the retailer observation to the existing product |
-| Existing product, same retailer | Check whether the observation is already recorded |
-| New observation collected on a later date | Preserve it as an additional observation |
-| Duplicate entry or conflicting product information | Flag for review before correction |
+| `1` | Product found on its retailer's captured bestseller listing |
+| `0` | Product not found on its retailer's captured bestseller listing |
+| `NULL` | Listing membership could not be determined |
 
-Do not delete historical observations during routine collection.
-For the final analysis, the most recent verified observation will represent each product–retailer pair.
+**Note:** A value of `0` does not confirm that a product is not commercially successful. It only indicates that the product was not found on the captured listing.
 
-### Collection Records
+For classification methods and limitations, see [Research Methodology](Research_Methodology.md).
 
-Each saved retailer observation should include:
+## Selected Analytical Dataset
 
-- Product identifier (`product_id`)
-- Retailer source (`source`)
-- Product URL (`source_url`)
-- Collection date (`collection_date`)
-- Bestseller classification (`bestseller_list`)
+The `selected_observations` table in `sampling.db` contains 100 product–retailer observations selected through the approved random sampling procedure.
 
-These fields allow the team to trace each observation back to its retailer source.
+It includes all product characteristics and retailer observation variables listed above, along with two additional fields.
 
-**Detailed classification rules:** [Research Methodology](Research_Methodology.md)
+| Field Name | Data Type | Description | Allowed Values | Example |
+|---|---|---|---|---|
+| `verification_status` | TEXT | Overall verification status of the selected observation | pending, verified, rejected | `pending` |
+| `sampling_seed` | INTEGER | Fixed random seed used during sample selection | 6022026 | `6022026` |
 
-## 4. Data Verification & Manual Corrections
+### Verification Status Values
 
-### Verification Requirements
+| Value | Meaning |
+|---|---|
+| `pending` | Record has not completed verification |
+| `verified` | Required verification checks have been completed |
+| `rejected` | Record has an unresolved issue preventing its inclusion under the approved rules |
 
-After selecting the final sample, verify the collected information against the corresponding retailer's product page and available collection records.
+A verified record may still contain information not reported by the retailer.
 
-| Verification Level | Variables | Requirement |
+## Missing Values and Final Data Preparation
+
+The original collected inventory may contain `NULL` values where information was unavailable or could not be extracted.
+
+During verification, missing and incorrect values are reviewed against available retailer information.
+
+For the final analytical dataset:
+
+- Verified values replace missing or incorrect information when supporting evidence is available.
+- Unreported product claims receive `0` under the documented claim definitions.
+- Missing numerical or categorical values are not automatically replaced with `0`.
+- Unresolved missing values receive a documented treatment before the affected variables are used in EDA.
+
+The final EDA output will contain no unresolved `NULL` values in the variables used for that analysis.
+
+**Verification and cleaning procedures:** [Data Collection Protocol](Data_Collection_Protocol.md)
+
+## Correction History
+
+Corrections are documented in a `correction_log` table within the database where the change is made.
+
+| Field Name | Data Type | Description |
 |---|---|---|
-| Primary | Bestseller status, price, review count, average rating, shade count | Verify all selected records |
-| Secondary | Finish, coverage, SPF, skincare benefits, non-comedogenic claims, size, packaging, undertones, wear duration | Audit 20% of selected records |
+| `correction_id` | INTEGER | Unique correction identifier |
+| `correction_date` | TEXT | Date and time the correction was saved |
+| `table_name` | TEXT | Table containing the corrected value |
+| `record_id` | INTEGER | Identifier of the corrected record |
+| `field_name` | TEXT | Variable corrected |
+| `old_value` | TEXT | Original recorded value |
+| `new_value` | TEXT | Corrected value |
+| `reason` | TEXT | Explanation for the correction |
+| `evidence_url` | TEXT | Supporting retailer or verification source |
 
-The secondary audit will include 20 records: five randomly selected from each retailer–bestseller group.
+Product characteristics in `sampling.db` are corrected using `product_id`. When a product appears in multiple retailer observations, the corrected characteristic is applied consistently to all matching records.
 
-**Note:** Any secondary characteristic used in the final analysis must be verified for every applicable selected record.
+The correction history preserves the original values for traceability. Verification of unchanged values and unresolved issues is documented separately.
 
-### Verification Steps
-
-1. Open the saved product URL (`source_url`).
-2. Confirm the product name, brand, and retailer.
-3. Compare the recorded values with available retailer information.
-4. Check bestseller classification against the appropriate retailer listing evidence.
-5. Identify missing, incorrect, or uncertain values.
-6. Document corrections and unresolved issues.
-
-### Handling Missing Information
-
-| Situation | Action |
-|---|---|
-| Information available but missed by scraper | Correct the value |
-| Incorrect value extracted | Replace with verified value |
-| Information not reported by retailer | Retain `NULL` where appropriate |
-| Information cannot be verified | Flag as uncertain |
-| Product claim not found | Record `0` according to the documented claim rules |
-
-For product claims, `0` means the claim was not found on the corresponding retailer's product page. It does not prove that the product lacks the characteristic.
-
-### Manual Correction Log
-
-Record each correction using the following format:
-
-| Field | Description |
-|---|---|
-| Product ID | `product_id` |
-| Observation ID | `observation_id` |
-| Variable | Field being corrected |
-| Original value | Value before correction |
-| Corrected value | Verified replacement |
-| Source | Retailer webpage or supporting evidence |
-| Verification date | Date the information was checked |
-| Reason | Explanation for the correction |
-
-### Correction Rules
-
-- Correct values only when reliable evidence is available.
-- Do not guess missing information.
-- Document changes before applying them to the selected dataset.
-- Preserve the original collected records in `foundation.db`.
-- Investigate suspicious values even when they fall outside the random audit.
-
-### Final Verification Check
-
-Before analysis, confirm that:
-
-- Required variables have been verified.
-- The secondary audit is complete.
-- Corrections and unresolved issues are documented.
-- Each selected product–retailer pair has one verified observation.
-- The final sample contains no unintended duplicate pairs.
-
-**Detailed verification standards:** [Research Methodology](Research_Methodology.md)
-
-## 5. Sampling, Collection Failures & Final Checks
-
-### Final Sample Selection
-
-Once the candidate inventory has been collected, the team will randomly select 100 product–retailer pairs.
-
-| Retailer | Listed | Unlisted | Total |
-|---|---:|---:|---:|
-| Ulta | 25 | 25 | 50 |
-| Sephora | 25 | 25 | 50 |
-| **Total** | **50** | **50** | **100** |
-
-### Sampling Procedure
-
-1. Confirm products meet their retailer's foundation-category requirements.
-2. Check product identities and retailer-specific bestseller labels.
-3. Retain the most recent verified observation for each product–retailer pair.
-4. Group eligible records by retailer and bestseller status.
-5. Randomly select 25 records from each group using seed `6022026`.
-6. Save selected records in `sampling.db`.
-7. Record selected IDs, exclusions, and the random selection procedure.
-
-### Collection & Verification Failures
-
-| Issue | Action |
-|---|---|
-| Product URL unavailable | Record the problem and retry when appropriate |
-| Scraper fails | Record the error and investigate |
-| Required information cannot be verified | Flag for review |
-| Incorrect retailer or ineligible product | Exclude from the eligible candidate pool |
-| Duplicate product–retailer pair | Apply the approved observation selection rule |
-| Selected record fails verification | Document the reason and use the next eligible candidate in the original randomized order |
-| Insufficient candidates in a group | Expand collection where possible and document any shortfall |
-
-Do not invent missing values or change bestseller labels to meet sampling targets.
+**Detailed verification requirements:** [Research Methodology](Research_Methodology.md)

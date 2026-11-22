@@ -1,171 +1,23 @@
 """
-Filename: clean_validate.py
+Filename: db_cleaner.py
+Author: Travisha Mills
+Date: 2026-11-22
 Project: Foundation Characteristics & Consumer Demand
-Description: Read-only data quality report based on DATA602 Lecture 7.
-Run: py clean_validate.py
-Requires: pandas; foundation.db in the same folder
+Description: Cleans and prepares foundation datasets by correcting inaccurate
+product characteristics, completing missing information, and standardizing
+values. Supports both the collected inventory and selected analytical dataset
+while documenting corrections, evidence, and change history.
+Dependencies:
+    - pandas
+    - sqlite3
 """
 
-import re
 import sqlite3
-import unicodedata
 from pathlib import Path
-from difflib import SequenceMatcher
-from urllib.parse import urlparse
 import pandas as pd
 
-DB_PATH = Path(__file__).with_name("foundation.db")
-VALID_CATEGORIES = {
-    "packaging_material": {"glass", "plastic"},
-    "finish_type": {"matte", "natural", "satin", "radiant", "dewy"},
-    "coverage_level": {"light", "light_to_medium", "medium", "medium_to_full", "full"},
-    "source": {"ulta", "sephora", "brand_site"},
-}
-BOOLEAN_COLUMNS = {
-    "products": ["non_comedogenic", "skincare_benefits", "spf_present"],
-    "product_observations": ["bestseller_list"],
-}
-NUMERIC_COLUMNS = {
-    "products": ["size_oz", "shade_count", "undertone_count", "wear_claim_hours"],
-    "product_observations": ["price_usd", "review_count", "avg_rating"],
-}
-
-
-
-def normalize_name(value):
-    """Comparison only; never replace the original product name."""
-    text = unicodedata.normalize("NFKD", str(value)).casefold()
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = re.sub(r"\bnew\b", " ", text)
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
-
-
-def audit_table(df, table):
-    print(f"\n{'=' * 58}\n{table.upper()} — {len(df)} rows × {len(df.columns)} columns\n{'=' * 58}")
-    print("\nData types (Lecture 7: df.dtypes):")
-    print(df.dtypes.to_string())
-
-    # Blank strings and literal Unknown are examined without changing the data.
-    text_cols = df.select_dtypes(include=["object", "string"]).columns
-    blank = pd.Series(0, index=df.columns, dtype=int)
-    unknown = pd.Series(0, index=df.columns, dtype=int)
-    for col in text_cols:
-        cleaned = df[col].astype("string").str.strip()
-        blank[col] = int(cleaned.eq("").fillna(False).sum())
-        unknown[col] = int(cleaned.str.casefold().isin(["unknown", "n/a", "na", "none", "null"]).sum())
-
-    missing = pd.DataFrame({
-        "NULL/NaN": df.isna().sum(),
-        "Blank strings": blank,
-        "Unknown labels": unknown,
-        "Missing % (NULL only)": (df.isna().mean() * 100).round(1),
-    })
-    print("\nMissing/blank/unknown by column:")
-    print(missing.to_string())
-
-    print("\nIdentifier check:")
-    id_col = "product_id" if table == "products" else "observation_id"
-    print(f"{id_col} unique: {df[id_col].is_unique}; repeated IDs: {df[id_col].duplicated().sum()}")
-
-    # Do not treat a repeated product_id in observations as a duplicate.
-    if table == "products":
-        # Identify possible duplicate products, including unknown sizes.
-        print("\nPossible duplicate products (review only):")
-        found = 0
-        records = df.to_dict("records")
-        for i, a in enumerate(records):
-            for b in records[i + 1:]:
-                # Brand must match.
-                if pd.isna(a["brand"]) or pd.isna(b["brand"]):
-                    continue
-                if normalize_name(a["brand"]) != normalize_name(b["brand"]):
-                    continue
-                # Compare sizes only when both are known.
-                size_a = a["size_oz"]
-                size_b = b["size_oz"]
-                if pd.notna(size_a) and pd.notna(size_b):
-                    if abs(float(size_a) - float(size_b)) > 0.02:
-                        continue
-                # Compare product names.
-                score = SequenceMatcher(
-                    None,
-                    normalize_name(a["product_name"]),
-                    normalize_name(b["product_name"])
-                ).ratio()
-                # Flag possible duplicates for review.
-                if score >= 0.60:
-                    print(
-                        f"  IDs {a['product_id']} and {b['product_id']} "
-                        f"| similarity {score:.0%}"
-                    )
-                    print(
-                        f"    {a['product_name']} / {b['product_name']}"
-                    )
-                    print(
-                        f"    Sizes: {size_a} oz / {size_b} oz"
-                    )
-                    found += 1
-        if not found:
-            print("  None flagged by brand + size + name similarity.")
-
-
-    print("\nNonstandard categorical values:")
-    any_invalid = False
-    for col, allowed in VALID_CATEGORIES.items():
-        if col not in df:
-            continue
-        # Check original values, including inconsistent capitalization or spacing.
-        invalid = df[col].dropna().astype(str)
-        invalid = invalid[~invalid.isin(allowed)]
-        if not invalid.empty:
-            print(f"  {col}: {invalid.value_counts().to_dict()}")
-            any_invalid = True
-    for col in BOOLEAN_COLUMNS[table]:
-        invalid = df[col].dropna()
-        invalid = invalid[~invalid.isin([0, 1])]
-        if not invalid.empty:
-            print(f"  {col}: invalid booleans {invalid.tolist()}")
-            any_invalid = True
-    if not any_invalid:
-        print("  None detected.")
-
-    print("\nInvalid numeric values:")
-    any_invalid = False
-    for col in NUMERIC_COLUMNS[table]:
-        numbers = pd.to_numeric(df[col], errors="coerce")
-        invalid_text = df[col].notna() & numbers.isna()
-        bad_range = (numbers.lt(0) if table == "product_observations" else numbers.le(0))
-        if col == "undertone_count":
-            bad_range = bad_range | numbers.gt(3)
-        # Average customer ratings must be between 0 and 5.
-        if col == "avg_rating":
-            bad_range = numbers.lt(0) | numbers.gt(5)
-        flagged = df.loc[invalid_text | bad_range, [id_col, col]]
-        if not flagged.empty:
-            print(f"  {col}:\n{flagged.to_string(index=False)}")
-            any_invalid = True
-    if not any_invalid:
-        print("  None detected.")
-
-
-def audit_relationships(products, observations):
-    print("\n" + "=" * 58 + "\nCROSS-TABLE CHECKS\n" + "=" * 58)
-    unmatched = observations.loc[~observations["product_id"].isin(products["product_id"])]
-    print(f"Observations with nonexistent product_id: {len(unmatched)}")
-    if not unmatched.empty:
-        print(unmatched[["observation_id", "product_id"]].to_string(index=False))
-
-    dates = pd.to_datetime(observations["collection_date"], errors="coerce", format="mixed")
-    bad_dates = observations.loc[dates.isna()]
-    print(f"Invalid/missing collection dates: {len(bad_dates)}")
-    if not bad_dates.empty:
-        print(bad_dates[["observation_id", "collection_date"]].to_string(index=False))
-
-    print("\nMissing observation indicators by retailer (%):")
-    indicators = ["price_usd", "bestseller_list", "review_count", "avg_rating"]
-    if not observations.empty:
-        print((observations.groupby("source")[indicators].apply(lambda group: group.isna().mean() * 100)).round(1).to_string())
-    print("Note: Bestseller status and review count are collected from Ulta and Sephora. Missing values indicate unavailable or unverified data and should be reviewed, not automatically treated as scraping failures.")
+PROJECT_DIR = Path(__file__).resolve().parent
+DB_PATH = PROJECT_DIR / "foundation.db"
 
 # Allow users to cancel an operation or exit the program.
 def get_cleanup_input(prompt):
@@ -178,225 +30,47 @@ def get_cleanup_input(prompt):
         return None
     return value
 
-# Delete a product and its associated observations by product ID.
-def delete_product():
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("PRAGMA foreign_keys = ON")
-
-        print("\nSaved Products")
-
-        products = pd.read_sql_query("""
-            SELECT product_id, brand, product_name, size_oz
-            FROM products
-            ORDER BY product_id
-        """, conn)
-        if products.empty:
-            print("No products found.")
-            return
-        print(products.to_string(index=False))
-        print("\nEnter 0 to return to menu or q to exit.")
-        value = get_cleanup_input("\nProduct ID to remove: ")
-        if value is None:
-            return
-        try:
-            product_id = int(value)
-        except ValueError:
-            print("Invalid product ID.")
-            return
-
-        selected = products[products["product_id"] == product_id]
-
-        if selected.empty:
-            print("Product ID not found.")
-            return
-        product = selected.iloc[0]
-        observation_count = conn.execute("""
-            SELECT COUNT(*)
-            FROM product_observations
-            WHERE product_id = ?
-        """, (product_id,)).fetchone()[0]
-        print("\nProduct Selected for Deletion")
-        print(f"Product ID: {product_id}")
-        print(f"Brand: {product['brand']}")
-        print(f"Product Name: {product['product_name']}")
-        print(f"Associated Observations: {observation_count}")
-
-        confirmation = get_cleanup_input(
-            "\nDelete this product and all its observations? (y/n, 0=menu, q=exit): "
+# Record a verified correction in the same transaction.
+def save_correction_log(conn, table, record_id, field,
+                        old_value, new_value, reason, evidence_url):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS correction_log (
+            correction_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            correction_date TEXT NOT NULL DEFAULT (datetime('now')),
+            table_name TEXT NOT NULL,
+            record_id INTEGER NOT NULL,
+            field_name TEXT NOT NULL,
+            old_value TEXT,
+            new_value TEXT,
+            reason TEXT NOT NULL,
+            evidence_url TEXT NOT NULL
         )
-        if confirmation is None:
-            return
-        confirmation = confirmation.lower()
-
-        if confirmation != "y":
-            print("Deletion cancelled. No changes made.")
-            return
-
-        try:
-            conn.execute("BEGIN")
-
-            # Remove observations before deleting the product.
-            conn.execute("""
-                DELETE FROM product_observations
-                WHERE product_id = ?
-            """, (product_id,))
-
-            conn.execute("""
-                DELETE FROM products
-                WHERE product_id = ?
-            """, (product_id,))
-
-            conn.commit()
-            print("\nProduct and associated observations deleted.")
-
-        except sqlite3.Error as error:
-            conn.rollback()
-            print(f"Database error: {error}")
-            print("No changes were saved.")
-
-# Delete a single observation by observation ID.
-def delete_observation():
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute("PRAGMA foreign_keys = ON")
-        print("\nSaved Product Observations")
-        observations = pd.read_sql_query("""
-            SELECT
-                o.observation_id,
-                o.product_id,
-                p.brand,
-                p.product_name,
-                o.source,
-                o.collection_date,
-                o.price_usd,
-                o.bestseller_list,
-                o.review_count,
-                o.avg_rating
-            FROM product_observations AS o
-            JOIN products AS p
-                ON o.product_id = p.product_id
-            ORDER BY o.observation_id
-        """, conn)
-        if observations.empty:
-            print("No observations found.")
-            return
-        print(observations.to_string(index=False))
-        print("\nEnter 0 to return to menu or q to exit.")
-        value = get_cleanup_input("\nObservation ID to remove: ")
-        if value is None:
-            return
-        try:
-            observation_id = int(value)
-        except ValueError:
-            print("Invalid observation ID.")
-            return
-        selected = observations[
-            observations["observation_id"] == observation_id
-        ]
-        if selected.empty:
-            print("Observation ID not found.")
-            return
-        observation = selected.iloc[0]
-        print("\nObservation Selected for Deletion")
-        print(f"Observation ID: {observation_id}")
-        print(f"Product: {observation['brand']} - {observation['product_name']}")
-        print(f"Retailer: {observation['source']}")
-        print(f"Collection Date: {observation['collection_date']}")
-        confirmation = get_cleanup_input(
-            "\nDelete this observation? (y/n, 0=menu, q=exit): "
+    """)
+    conn.execute("""
+        INSERT INTO correction_log (
+            table_name, record_id, field_name,
+            old_value, new_value, reason, evidence_url
         )
-        if confirmation is None:
-            return
-        confirmation = confirmation.lower()
-        if confirmation != "y":
-            print("Deletion cancelled. No changes made.")
-            return
-        try:
-            conn.execute("""
-                DELETE FROM product_observations
-                WHERE observation_id = ?
-            """, (observation_id,))
-            conn.commit()
-            print("\nObservation deleted successfully.")
-        except sqlite3.Error as error:
-            conn.rollback()
-            print(f"Database error: {error}")
-            print("No changes were saved.")
-
-# Delete a selected database column while preserving its records.
-def delete_column():
-    print("\nDelete Database Column")
-    print("1. Products")
-    print("2. Product Observations")
-    print("0. Return to menu")
-    print("q. Exit program")
-
-    choice = get_cleanup_input("\nSelect table (1-2): ")
-
-    if choice is None:
-        return
-    tables = {
-        "1": "products",
-        "2": "product_observations"
-    }
-    table_name = tables.get(choice)
-    if table_name is None:
-        print("Invalid table selection.")
-        return
-    with sqlite3.connect(DB_PATH) as conn:
-        # Display available columns.
-        columns = [
-            row[1]
-            for row in conn.execute(
-                f"PRAGMA table_info({table_name})"
-            )
-        ]
-        print(f"\nColumns in {table_name}:")
-        for column in columns:
-            print(f"- {column}")
-        column_name = get_cleanup_input(
-            "\nColumn name to remove (0=menu, q=exit): "
-        )
-        if column_name is None:
-            return
-        if column_name not in columns:
-            print("Column not found.")
-            return
-
-        # Protect primary and foreign key relationships.
-        protected_columns = {
-            "product_id",
-            "observation_id"
-        }
-        if column_name in protected_columns:
-            print("Cannot delete an ID column.")
-            return
-        print("\nColumn Selected for Deletion")
-        print(f"Table: {table_name}")
-        print(f"Column: {column_name}")
-        print("All values stored in this column will be deleted.")
-
-        confirmation = get_cleanup_input(
-            "\nConfirm column deletion? (y/n, 0=menu, q=exit): "
-        )
-        if confirmation is None or confirmation.lower() != "y":
-            print("Deletion cancelled. No changes made.")
-            return
-        try:
-            # SQLite requires column names in SQL rather than parameters.
-            # Names are validated against the table schema above.
-            conn.execute(
-                f'ALTER TABLE "{table_name}" '
-                f'DROP COLUMN "{column_name}"'
-            )
-            conn.commit()
-            print(f"\nColumn '{column_name}' deleted successfully.")
-        except sqlite3.Error as error:
-            conn.rollback()
-            print(f"Database error: {error}")
-            print("No changes were saved.")
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        table,
+        record_id,
+        field,
+        None if old_value is None else str(old_value),
+        None if new_value is None else str(new_value),
+        reason,
+        evidence_url
+    ))
 
 # Correct verified product characteristics without deleting records.
-def edit_product_characteristics():
+def edit_product_characteristics(db_path, product_id=None):
+    if db_path.name == "foundation.db":
+        table = "products"
+    elif db_path.name == "sampling.db":
+        table = "selected_observations"
+    else:
+        print("Unsupported database.")
+        return
     fields = {
         "1": ("size_oz", "float"),
         "2": ("packaging_material", "choice"),
@@ -419,50 +93,54 @@ def edit_product_characteristics():
             "medium_to_full", "full"
         }
     }
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
         # Display products to identify the record.
-        products = pd.read_sql_query("""
-            SELECT product_id, brand, product_name, size_oz
-            FROM products
+        products = pd.read_sql_query(f"""
+            SELECT DISTINCT product_id, brand, product_name, size_oz
+            FROM {table}
             ORDER BY product_id
         """, conn)
         if products.empty:
             print("No products found.")
             return
-
-        print("\nSaved Products")
-        print(products.to_string(index=False))
-        print("\nEnter 0 to return to menu or q to exit.")
-
-        value = get_cleanup_input("\nProduct ID to edit: ")
-        if value is None:
-            return
-        try:
-            product_id = int(value)
-        except ValueError:
-            print("Invalid product ID.")
-            return
-        product = conn.execute(
-            "SELECT * FROM products WHERE product_id = ?",
+        if product_id is None:
+            print("\nSaved Products")
+            print(products.to_string(index=False))
+            print("\nEnter 0 to return to menu or q to exit.")
+            value = get_cleanup_input("\nProduct ID to edit: ")
+            if value is None:
+                return
+            try:
+                product_id = int(value)
+            except ValueError:
+                print("Invalid product ID.")
+                return
+        else:
+            print(f"\nSelected Product ID: {product_id}")
+        matching_records = conn.execute(
+            f"SELECT * FROM {table} WHERE product_id = ?",
             (product_id,)
-        ).fetchone()
+        ).fetchall()
+        if not matching_records:
+            print("Product ID not found.")
+            return
+        product = matching_records[0]
+        print(f"\nMatching product records: {len(matching_records)}")
+        if table == "selected_observations":
+            print("All matching retailer rows will be updated.")
         if product is None:
             print("Product ID not found.")
             return
-
         print(f"\nEditing Product ID: {product_id}")
         print(f"Brand: {product['brand']}")
         print(f"Product: {product['product_name']}")
-
         # Display current product characteristics.
         print("\nCurrent Product Characteristics")
-
         for number, (field, data_type) in fields.items():
             current = product[field]
             display = "Unknown" if current is None else current
             print(f"{number}. {field}: {display}")
-
         print("0. Return to menu")
         print("q. Exit program")
         selection = get_cleanup_input(
@@ -474,19 +152,25 @@ def edit_product_characteristics():
             print("Invalid characteristic selection.")
             return
         field, data_type = fields[selection]
-        old_value = product[field]
-
+        old_values = [record[field] for record in matching_records]
+        old_value = old_values[0]
+        distinct_values = {
+            (type(value).__name__, value)
+            for value in old_values
+        }
+        if len(distinct_values) > 1:
+            print("\nWARNING: This product has different existing values.")
+            print(f"Field: {field}")
+            print(f"Values: {old_values}")
+            print("The verified correction will replace all matching values.")
         # Display controlled categorical options.
         if field in choices:
             print("\nAllowed values:")
             print(", ".join(sorted(choices[field])))
-
         elif data_type == "boolean":
             print("\nAllowed values: yes, no, 1, 0")
-
         print("\nEnter NULL if the value is unknown.")
         print("Enter 'back' to cancel or q to exit.")
-
         entered = input(
             f"\nNew value for {field}: "
         ).strip()
@@ -495,7 +179,6 @@ def edit_product_characteristics():
         if entered.lower() == "back":
             print("Edit cancelled.")
             return
-
         # Validate the corrected value.
         try:
             if entered.lower() in ("null", "unknown"):
@@ -543,78 +226,180 @@ def edit_product_characteristics():
             print(f"Invalid value: {error}")
             print("No changes made.")
             return
-
+        # Require documentation before saving a correction.
+        if all(
+            (pd.isna(value) and new_value is None)
+            or (
+                pd.notna(value)
+                and new_value is not None
+                and value == new_value
+            )
+            for value in old_values
+        ):
+            print("No change detected.")
+            return
+        reason = input(
+            "\nReason for correction (back=cancel, q=exit): "
+        ).strip()
+        if reason.lower() == "q":
+            raise SystemExit(0)
+        if reason.lower() == "back":
+            print("Edit cancelled.")
+            return
+        if not reason:
+            print("A correction reason is required.")
+            return
+        evidence_url = input(
+            "Verification source URL (back=cancel, q=exit): "
+        ).strip()
+        if evidence_url.lower() == "q":
+            raise SystemExit(0)
+        if evidence_url.lower() == "back":
+            print("Edit cancelled.")
+            return
+        if not evidence_url.startswith(("https://", "http://")):
+            print("Enter a valid retailer evidence URL.")
+            return
         # Show the proposed correction.
         print("\nConfirm Product Correction")
         print(f"Product ID: {product_id}")
         print(f"Characteristic: {field}")
         print(f"Previous value: {old_value}")
         print(f"New value: {new_value}")
-
         confirmation = get_cleanup_input(
             "\nSave this correction? (y/n, 0=menu, q=exit): "
         )
         if confirmation is None or confirmation.lower() != "y":
             print("Edit cancelled. No changes made.")
             return
-        # Update only the selected characteristic.
+        
+        # Save the verified correction and its history together.
         try:
-            conn.execute(
-                f'UPDATE products SET "{field}" = ? '
+            conn.execute("BEGIN")
+            # Update every matching row for this product.
+            cursor = conn.execute(
+                f'UPDATE {table} SET "{field}" = ? '
                 'WHERE product_id = ?',
                 (new_value, product_id)
             )
+            # Preserve each original value in the correction history.
+            for record in matching_records:
+                previous_value = record[field]
+
+                unchanged = (
+                    (pd.isna(previous_value) and new_value is None)
+                    or (
+                        pd.notna(previous_value)
+                        and new_value is not None
+                        and previous_value == new_value
+                    )
+                )
+                if unchanged:
+                    continue
+                record_id = (
+                    product_id
+                    if table == "products"
+                    else record["observation_id"]
+                )
+                save_correction_log(
+                    conn=conn,
+                    table=table,
+                    record_id=record_id,
+                    field=field,
+                    old_value=previous_value,
+                    new_value=new_value,
+                    reason=reason,
+                    evidence_url=evidence_url
+                )
             conn.commit()
-            print("\nProduct characteristic updated successfully.")
+            print("\nCorrection saved and documented.")
+            print(f"Matching records updated: {cursor.rowcount}")
         except sqlite3.Error as error:
             conn.rollback()
             print(f"Database error: {error}")
-            print("No changes were saved.")
+            print("Correction cancelled. No changes were saved.")
 
+# Display documented corrections for the selected database.
+def view_correction_history(db_path):
+    if not db_path.is_file():
+        print("Selected database not found.")
+        return
+    with sqlite3.connect(
+        db_path.resolve().as_uri() + "?mode=ro",
+        uri=True
+    ) as conn:
+        exists = conn.execute("""
+            SELECT 1
+            FROM sqlite_master
+            WHERE type = 'table'
+              AND name = 'correction_log'
+        """).fetchone()
+        if not exists:
+            print("\nNo corrections have been documented.")
+            return
+        history = pd.read_sql_query("""
+            SELECT
+                correction_id,
+                correction_date,
+                table_name,
+                record_id,
+                field_name,
+                old_value,
+                new_value,
+                reason,
+                evidence_url
+            FROM correction_log
+            ORDER BY correction_id DESC
+        """, conn)
+    print("\n" + "=" * 50)
+    print(f"CORRECTION HISTORY: {db_path.name}")
+    print("=" * 50)
+    if history.empty:
+        print("No corrections documented.")
+        return
+    print(history.to_string(index=False))
+    print(f"\nTotal documented corrections: {len(history)}")
 
-# Interactive menu for database analysis and cleanup.
-def cleaning_menu():
-    while True:
-        print("\n" + "=" * 50)
-        print("FOUNDATION DATABASE ANALYSIS & CLEANUP")
-        print("=" * 50)
+# Display unique products from the selected database.
+def view_products(db_path):
+    if db_path.name == "foundation.db":
+        table = "products"
+    elif db_path.name == "sampling.db":
+        table = "selected_observations"
+    else:
+        print("Unsupported database.")
+        return
+    with sqlite3.connect(
+        db_path.resolve().as_uri() + "?mode=ro",
+        uri=True
+    ) as conn:
+        products = pd.read_sql_query(f"""
+            SELECT DISTINCT
+                product_id,
+                brand,
+                product_name
+            FROM {table}
+            ORDER BY product_id
+        """, conn)
+    print("\n" + "=" * 50)
+    print(f"PRODUCTS — {db_path.name}")
+    print("=" * 50)
+    if products.empty:
+        print("No products found.")
+        return
+    print(products.to_string(index=False))
+    print(f"\nTotal unique products: {len(products)}")
 
-        print("1. Analyze database")
-        print("2. Edit product characteristics")
-        print("3. Delete product")
-        print("4. Delete observation")
-        print("5. Delete column")
-        print("6. Exit")
-
-        choice = input(
-            "\nChoose an option (1-6, q=exit): "
-        ).strip().lower()
-
-        if choice == "1":
-            main()
-        elif choice == "2":
-            edit_product_characteristics()
-        elif choice == "3":
-            delete_product()
-        elif choice == "4":
-            delete_observation()
-        elif choice == "5":
-            delete_column()
-        elif choice in ("6", "q"):
-            print("Exiting database cleanup.")
-            break
-        else:
-            print("Invalid option. Choose 1-6 or q.")
-
-
-# Identify missing fields for each product and observation.
-def report_missing_records(products, observations):
-    print("\n" + "=" * 58)
-    print("MISSING DATA BY RECORD")
-    print("=" * 58)
-
-    # Product fields that should be checked for missing values.
-    product_fields = [
+# List products with missing characteristics in the selected database.
+def view_missing_characteristics(db_path):
+    if db_path.name == "foundation.db":
+        table = "products"
+    elif db_path.name == "sampling.db":
+        table = "selected_observations"
+    else:
+        print("Unsupported database.")
+        return
+    characteristics = [
         "size_oz",
         "packaging_material",
         "shade_count",
@@ -626,82 +411,122 @@ def report_missing_records(products, observations):
         "spf_present",
         "wear_claim_hours"
     ]
-    print("\nPRODUCTS REQUIRING REVIEW")
-    product_count = 0
-    for _, product in products.iterrows():
-        missing = []
-        for field in product_fields:
-            if field not in products.columns:
-                continue
-            value = product[field]
-            if pd.isna(value) or (
-                isinstance(value, str)
-                and value.strip().lower() in ("", "unknown", "n/a")
-            ):
-                missing.append(field)
-        if missing:
-            product_count += 1
-            print(
-                f"\nProduct ID {product['product_id']} — "
-                f"{product['brand']}: {product['product_name']}"
-            )
-            print(f"  Missing: {', '.join(missing)}")
-    if product_count == 0:
-        print("No missing product characteristics found.")
-    else:
-        print(f"\nProducts requiring review: {product_count}")
-
-    # Observation fields relevant to Ulta and Sephora.
-    observation_fields = [
-        "price_usd",
-        "bestseller_list",
-        "review_count",
-        "avg_rating",
-        "source_url",
-        "collection_date"
-    ]
-    print("\nOBSERVATIONS REQUIRING REVIEW")
-    observation_count = 0
-    for _, observation in observations.iterrows():
-        missing = []
-        for field in observation_fields:
-            if field not in observations.columns:
-                continue
-            value = observation[field]
-            if pd.isna(value) or (
-                isinstance(value, str)
-                and value.strip().lower() in ("", "unknown", "n/a")
-            ):
-                missing.append(field)
-        if missing:
-            observation_count += 1
-            print(
-                f"\nObservation ID {observation['observation_id']} "
-                f"— Product ID {observation['product_id']} "
-                f"({observation['source']})"
-            )
-            print(f"  Missing: {', '.join(missing)}")
-    if observation_count == 0:
-        print("No missing observation fields found.")
-    else:
-        print(f"\nObservations requiring review: {observation_count}")
-
-def main():
-    if not DB_PATH.exists():
-        print(f"Database not found: {DB_PATH}")
+    with sqlite3.connect(
+        db_path.resolve().as_uri() + "?mode=ro",
+        uri=True
+    ) as conn:
+        df = pd.read_sql_query(
+            f"SELECT * FROM {table}",
+            conn
+        )
+    if df.empty:
+        print("\nNo products found.")
         return
-    # Read-only SQLite connection; no INSERT, UPDATE, DELETE or commits.
-    with sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True) as conn:
-        products = pd.read_sql_query("SELECT * FROM products", conn)
-        observations = pd.read_sql_query("SELECT * FROM product_observations", conn)
+    # Evaluate missingness for each product ID.
+    missing_rows = []
+    for product_id, group in df.groupby("product_id"):
+        missing_fields = []
+        for field in characteristics:
+            values = group[field]
+            missing = values.isna()
 
-    print("FOUNDATION DATA QUALITY AUDIT *READ ONLY*")
-    audit_table(products, "products")
-    audit_table(observations, "product_observations")
-    audit_relationships(products, observations)
-    # Identify exactly which records contain missing values.
-    report_missing_records(products, observations)
-    print("\nAudit complete. No database values were changed.")
+            if pd.api.types.is_string_dtype(values):
+                missing |= values.astype(
+                    "string"
+                ).str.strip().eq("").fillna(False)
+            if missing.any():
+                missing_fields.append(field)
+        if missing_fields:
+            first = group.iloc[0]
+            missing_rows.append({
+                "product_id": product_id,
+                "brand": first["brand"],
+                "product_name": first["product_name"],
+                "missing_fields": ", ".join(missing_fields)
+            })
+    print("\n" + "=" * 50)
+    print(f"MISSING CHARACTERISTICS: {db_path.name}")
+    print("=" * 50)
+    if not missing_rows:
+        print("No missing product characteristics found.")
+        return
+    result = pd.DataFrame(missing_rows)
+    print(result.to_string(index=False))
+    print(f"\nProducts with missing characteristics: {len(result)}")
+
+    print("\nEnter a Product ID to complete or correct its characteristics.")
+    print("Enter 0 to return to the cleaning menu or q to exit.")
+    value = get_cleanup_input("\nProduct ID to edit: ")
+    if value is None:
+        return
+    try:
+        product_id = int(value)
+    except ValueError:
+        print("Invalid product ID.")
+        return
+    if product_id not in result["product_id"].values:
+        print("This product is not in the missing-value report.")
+        return
+    edit_product_characteristics(db_path, product_id)
+
+# Let the user select a project database.
+def select_database():
+    databases = {
+        "1": PROJECT_DIR / "foundation.db",
+        "2": PROJECT_DIR / "sampling.db"
+    }
+    while True:
+        print("\n" + "=" * 50)
+        print("FOUNDATION DATASET: SELECT DATABASE")
+        print("=" * 50)
+        print("1. foundation.db — Collected inventory")
+        print("2. sampling.db — Verification / EDA preparation")
+        print("0. Exit")
+        choice = input("\nSelect database: ").strip().lower()
+        if choice in ("0", "q"):
+            return None
+        if choice not in databases:
+            print("Invalid selection.")
+            continue
+        db_path = databases[choice]
+        if not db_path.is_file():
+            print(f"Database not found: {db_path.name}")
+            continue
+        return db_path
+
+# Navigate project databases and cleaning operations.
+def cleaning_menu():
+    while True:
+        db_path = select_database()
+        if db_path is None:
+            print("Exiting database cleaner.")
+            return
+        while True:
+            print("\n" + "=" * 50)
+            print(f"DATABASE CLEANER: {db_path.name}")
+            print("=" * 50)
+            print("1. View Products")
+            print("2. Edit Product Characteristics")
+            print("3. View Missing Characteristics")
+            print("4. View Correction History")
+            print("5. Change Database")
+            print("0. Exit")
+            choice = input("\nChoose an option: ").strip().lower()
+            if choice == "1":
+                view_products(db_path)
+            elif choice == "2":
+                edit_product_characteristics(db_path)
+            elif choice == "3":
+                view_missing_characteristics(db_path)
+            elif choice == "4":
+                view_correction_history(db_path)
+            elif choice == "5":
+                break
+            elif choice in ("0", "q"):
+                print("Exiting database cleaner.")
+                return
+            else:
+                print("Invalid option.")
 
 if __name__ == "__main__":
     cleaning_menu()

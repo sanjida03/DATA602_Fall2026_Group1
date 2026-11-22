@@ -233,7 +233,6 @@ def same_product(existing_brand, existing_name, existing_size,
     # Same brand and name with an unknown size is a possible match.
     return None
 
-
 # Compare available product characteristics to identify possible duplicates.
 def compare_product_characteristics(scraped, existing):
     matching_fields = []
@@ -280,13 +279,11 @@ def find_existing_product(data):
     brand = normalize_product_name(data.get("brand"))
     product_name = normalize_product_name(data.get("product_name"))
     size_oz = data.get("size_oz")
-
     # Brand and product name are required; size may be unknown.
     if not brand or not product_name:
         print("Cannot identify product: brand or name is missing.")
         print("Product matching stopped. No data saved.")
         return None, "incomplete"
-
     # Retrieve existing product characteristics.
     cursor.execute("SELECT * FROM products")
     columns = [column[0] for column in cursor.description]
@@ -294,14 +291,11 @@ def find_existing_product(data):
         dict(zip(columns, row))
         for row in cursor.fetchall()
     ]
-
     possible_matches = []
-
     for existing in existing_products:
         saved_brand = normalize_product_name(existing["brand"])
         saved_name = normalize_product_name(existing["product_name"])
         saved_size = existing["size_oz"]
-
         # Brand must match.
         if brand != saved_brand:
             continue
@@ -328,7 +322,6 @@ def find_existing_product(data):
                 print(f"\nUsing existing Product ID: {existing['product_id']}")
                 return existing["product_id"], "matched"
             continue
-
         # Compare characteristics when product names differ.
         matching_fields = compare_product_characteristics(
             data, existing
@@ -345,7 +338,6 @@ def find_existing_product(data):
                 "similarity": similarity,
                 "matching_fields": matching_fields
             })
-
     # Review the strongest possible matches first.
     possible_matches.sort(
         key=lambda match: (
@@ -373,7 +365,6 @@ def find_existing_product(data):
         if confirmation == 1:
             print(f"\nUsing existing Product ID: {match['product_id']}")
             return match["product_id"], "matched"
-
     print("\nNo matching product confirmed.")
     return None, "new"
 
@@ -395,12 +386,9 @@ def reconcile_characteristics(product_id, data, source, url):
         "SELECT * FROM products WHERE product_id = ?",
         (product_id,)
     )
-
     product = cursor.fetchone()
-
     if product is None:
         raise ValueError("Existing product not found.")
-
     columns = [column[0] for column in cursor.description]
     existing = dict(zip(columns, product))
     # Fill missing non-conflict characteristics when new values are available.
@@ -421,7 +409,6 @@ def reconcile_characteristics(product_id, data, source, url):
             )
             existing[field] = new_value
             print(f"Filled missing characteristic: {field} = {new_value}")
-
     # Review only the agreed boolean and coverage characteristics.
     for field in review_fields:
         new_value = data.get(field)
@@ -437,7 +424,6 @@ def reconcile_characteristics(product_id, data, source, url):
             existing[field] = new_value
             print(f"Filled missing characteristic: {field} = {new_value}")
             continue
-
         # Keep matching values unchanged.
         if saved_value == new_value:
             continue
@@ -459,20 +445,17 @@ def reconcile_characteristics(product_id, data, source, url):
             # Do not downgrade from a range to a single coverage level.
             if saved_priority > new_priority:
                 continue
-
         # Ask for authorization before replacing an existing value.
         print("\nCharacteristic Conflict Detected")
         print(f"Product ID: {product_id}")
         print(f"Product: {existing['product_name']}")
         print(f"Field: {field}")
-
         if field in boolean_fields:
             print(f"Existing value: {format_yes_no(saved_value)}")
             print(f"New scraped value: {format_yes_no(new_value)}")
         else:
             print(f"Existing value: {saved_value}")
             print(f"New scraped value: {new_value}")
-
         print(f"Source: {source}")
         confirm = get_yes_no(
             "Update the existing product characteristic? (y/n): "
@@ -487,7 +470,6 @@ def reconcile_characteristics(product_id, data, source, url):
         else:
             print(f"Kept existing {field}: {saved_value}")
 
-
 # Fill missing values in an existing observation without replacing known data.
 def fill_missing_observation(observation_id, data):
     fields = (
@@ -496,13 +478,11 @@ def fill_missing_observation(observation_id, data):
         "review_count",
         "avg_rating"
     )
-
     updates = {
         field: data[field]
         for field in fields
         if data.get(field) is not None
     }
-
     if not updates:
         print("No new observation values available.")
         return
@@ -523,7 +503,6 @@ def fill_missing_observation(observation_id, data):
         data.get("avg_rating"),
         observation_id
     ))
-
     connection.commit()
     print(f"Missing values updated for observation {observation_id}.")
 
@@ -544,7 +523,6 @@ def save_product_and_observation(data, product_id, source, url):
             print("1. Fill missing values in existing observation")
             print("2. Save a new observation")
             print("3. Cancel")
-
             while True:
                 choice = input("Choose an option (1-3): ").strip()
                 if choice == "1":
@@ -557,8 +535,6 @@ def save_product_and_observation(data, product_id, source, url):
                     return
                 else:
                     print("Invalid option. Enter 1, 2, or 3.")
-
-
     # Record the observation collection date and time.
     collection_date = datetime.now().strftime(
         "%Y-%m-%d %H:%M:%S"
@@ -607,7 +583,6 @@ def save_product_and_observation(data, product_id, source, url):
                 source,
                 url
             )
-
         # Create a new observation for each authorized collection.
         cursor.execute('''
             INSERT INTO product_observations (
@@ -639,7 +614,6 @@ def save_product_and_observation(data, product_id, source, url):
         print(f"Linked Product ID: {product_id}")
         print(f"Retailer: {source}")
         print(f"Collection Date: {collection_date}")
-
     except sqlite3.Error as error:
         connection.rollback()
         print(f"\nDatabase error: {error}")
@@ -648,9 +622,7 @@ def save_product_and_observation(data, product_id, source, url):
 # Accept a product URL and call the matching retailer scraper.
 def add_product_by_url():
     print("\nAdd Product and Observation by URL")
-
     url = get_url("Enter product URL: ")
-
     # Identify the retailer using the URL hostname.
     hostname = (urlparse(url).hostname or "").lower()
     if hostname == "ulta.com" or hostname.endswith(".ulta.com"):
@@ -670,19 +642,16 @@ def add_product_by_url():
         "spf_present",
         "bestseller_list"
     }
-
     print("\nScraped Product Information")
     for field, value in data.items():
         if field in boolean_fields:
             value = format_yes_no(value)
         print(f"{field}: {value}")
-
     # Check for an existing unique foundation.
     product_id, match_status = find_existing_product(data)
     if match_status == "incomplete":
         print("Product matching stopped. No data saved.")
         return
-
     if product_id is not None:
         # Reuse packaging information from the existing product.
         existing = cursor.execute('''
@@ -691,7 +660,6 @@ def add_product_by_url():
             WHERE product_id = ?
         ''', (product_id,)).fetchone()
         data["packaging_material"] = existing[0]
-
         # Request packaging only when the saved value is missing.
         if data["packaging_material"] is None:
             print("\nAdditional Product Characteristics")
@@ -701,7 +669,6 @@ def add_product_by_url():
         # Collect packaging for a new unique product.
         print("\nAdditional Product Characteristics")
         data = complete_missing_characteristics(data)
-
         print("\nNew product identified.")
     print("Packaging material:", data["packaging_material"])
     print("Match status:", match_status)

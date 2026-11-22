@@ -1,4 +1,3 @@
-
 """
 Filename: sephora_product_scraper.py
 Author: Travisha Mills
