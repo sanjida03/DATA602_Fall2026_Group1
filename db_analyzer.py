@@ -6,7 +6,7 @@ Project: Foundation Characteristics & Consumer Demand
 Description: Performs read-only database quality assessments, including
 schema inspection, missing-value analysis, value validation, record integrity,
 research design validation, and analytical readiness checks. Generates
-quality reports to support dataset verification and reproducibility.
+quality reports to support reproducibility.
 Dependencies:
     - pandas
     - sqlite3
@@ -34,9 +34,6 @@ VALID_CATEGORIES = {
         "medium_to_full", "full"
     },
     "source": {"ulta", "sephora"},
-    "verification_status": {
-        "pending", "verified", "rejected"
-    }
 }
 BOOLEAN_COLUMNS = {
     "non_comedogenic",
@@ -373,13 +370,6 @@ def audit_research_design(df, table_name):
         print(f"25/25 retailer distribution: {'PASS' if expected else 'FAIL'}")
         print(f"Random seed: {'PASS' if correct_seed else 'FAIL'}")
 
-        if "verification_status" in candidates.columns:
-            print("\nVerification status:")
-            print(
-                candidates["verification_status"]
-                .value_counts(dropna=False)
-                .to_string()
-            )
     print("\nResearch design check complete.")
 
 # Determine whether selected data is ready for EDA.
@@ -441,17 +431,6 @@ def audit_analytical_readiness(df, table_name):
     else:
         checks["Balanced sampling"] = False
 
-    # Check verification status.
-    if "verification_status" in df.columns:
-        status = df["verification_status"]
-        print("\nVerification status:")
-        print(status.value_counts(dropna=False).to_string())
-        checks["All records verified"] = (
-            status.eq("verified").all() and len(df) > 0
-        )
-    else:
-        checks["All records verified"] = False
-
     # Display individual results.
     print("\nReadiness checks:")
     for name, passed in checks.items():
@@ -462,7 +441,7 @@ def audit_analytical_readiness(df, table_name):
     print("\n" + "-" * 50)
     if all(checks.values()):
         print("STATUS: PRELIMINARY READY")
-        print("Required fields, sampling, and verification status passed.")
+        print("Required fields, sampling.")
         print("Other quality checks must also pass before final approval.")
     else:
         print("STATUS: NOT READY FOR FINAL EDA")

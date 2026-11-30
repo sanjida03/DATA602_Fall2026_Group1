@@ -1,0 +1,162 @@
+============================================================
+FOUNDATION DATASET — QUALITY REPORT
+============================================================
+Database: sampling.db
+Audit date (UTC): 2026-11-23T14:45:33.896359+00:00
+Database SHA-256: 7c8181891799eac3a3f8ddd3bd257b642e8013939f80addaa4a746dcd48c90c2
+Access: Read-only
+
+TABLE SUMMARY
+selected_observations: 100 records, 23 columns
+
+==================================================
+DATABASE STRUCTURE: sampling.db
+==================================================
+
+TABLE: selected_observations
+               name    type  notnull  pk
+     observation_id INTEGER        0   0
+         product_id INTEGER        0   0
+             source    TEXT        0   0
+         source_url    TEXT        0   0
+    collection_date    TEXT        0   0
+          price_usd    REAL        0   0
+    bestseller_list INTEGER        0   0
+       review_count INTEGER        0   0
+         avg_rating    REAL        0   0
+       product_name    TEXT        0   0
+              brand    TEXT        0   0
+            size_oz    REAL        0   0
+ packaging_material    TEXT        0   0
+        shade_count INTEGER        0   0
+    undertone_count    REAL        0   0
+        finish_type    TEXT        0   0
+     coverage_level    TEXT        0   0
+    non_comedogenic    REAL        0   0
+  skincare_benefits    REAL        0   0
+        spf_present INTEGER        0   0
+   wear_claim_hours    REAL        0   0
+verification_status    TEXT        0   0
+      sampling_seed INTEGER        0   0
+Total records: 100
+
+Structure inspection complete.
+No database changes were made.
+
+============================================================
+QUALITY CHECKS — SELECTED_OBSERVATIONS
+============================================================
+
+==================================================
+DATA QUALITY: SELECTED_OBSERVATIONS
+==================================================
+Records: 100
+Columns: 23
+
+Missing Data Summary
+                   NULL  Blank  Unknown  Missing %
+size_oz               1      0        0        1.0
+undertone_count      23      0        0       23.0
+finish_type          14      0        0       14.0
+coverage_level       13      0        0       13.0
+non_comedogenic      40      0        0       40.0
+skincare_benefits    29      0        0       29.0
+wear_claim_hours     57      0        0       57.0
+
+Data Types:
+observation_id           int64
+product_id               int64
+source                     str
+source_url                 str
+collection_date            str
+price_usd              float64
+bestseller_list          int64
+review_count             int64
+avg_rating             float64
+product_name               str
+brand                      str
+size_oz                float64
+packaging_material         str
+shade_count              int64
+undertone_count        float64
+finish_type                str
+coverage_level             str
+non_comedogenic        float64
+skincare_benefits      float64
+spf_present              int64
+wear_claim_hours       float64
+verification_status        str
+sampling_seed            int64
+
+VALUE VALIDATION
+No invalid values detected.
+
+==================================================
+RECORD INTEGRITY: SELECTED_OBSERVATIONS
+==================================================
+Repeated observation_id: 0
+Unique product-retailer pairs: 100
+Repeated pairs: 0
+
+Conflicting bestseller classifications: 0
+
+Possible duplicate product identities: 0
+
+Record integrity check complete. No records changed.
+
+==================================================
+RESEARCH DESIGN VALIDATION
+==================================================
+
+Retailer distribution:
+         Unlisted  Listed  Total
+source                          
+ulta           25      25     50
+sephora        25      25     50
+
+Unique product retailer pairs: 100
+
+Sample size: PASS
+Unique analytical units: PASS
+25/25 retailer distribution: PASS
+Random seed: PASS
+
+Verification status:
+verification_status
+pending    100
+
+Research design check complete.
+
+==================================================
+ANALYTICAL READINESS
+==================================================
+
+Verification status:
+verification_status
+pending    100
+
+Readiness checks:
+PASS — product_id complete
+PASS — product_name complete
+PASS — brand complete
+PASS — source complete
+PASS — bestseller_list complete
+PASS — price_usd complete
+PASS — review_count complete
+PASS — avg_rating complete
+PASS — shade_count complete
+PASS — Unique analytical units
+PASS — Sample size: 100
+PASS — Balanced sampling
+REVIEW — All records verified
+
+--------------------------------------------------
+STATUS: NOT READY FOR FINAL EDA
+Resolve or document outstanding requirements.
+
+No database changes were made.
+
+============================================================
+END OF QUALITY REPORT
+============================================================
+Automated checks do not independently verify retailer data.
